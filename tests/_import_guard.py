@@ -23,9 +23,12 @@ GUARD = (
     "for n in dir(os):\n"
     "    if n.startswith(('spawn', 'exec')) or n in ('system', 'startfile', 'popen'):\n"
     "        setattr(os, n, boom)\n"
-    # ctypes の DLL の読み込み。CDLL.__init__ は _dlopen を呼ぶので、_dlopen を塞ぐと CDLL の派生
-    # (WinDLL・OleDLL・PyDLL) と LibraryLoader (cdll・windll・oledll・pydll) のすべてに効く
+    # ctypes の DLL の読み込み。CDLL.__init__ が呼ぶ読み込みの関数を塞ぐと、CDLL の派生
+    # (WinDLL・OleDLL・PyDLL) と LibraryLoader (cdll・windll・oledll・pydll) のすべてに効く。
+    # 呼ぶ関数は版で違う: Python 3.10 は _dlopen (Windows では _ctypes.LoadLibrary)、3.13 の Windows は
+    # _LoadLibrary (#22。3.13 で _dlopen だけを塞ぐと、OleDLL・PyDLL・oledll・pydll が通った)。両方を塞ぐ
     "ctypes._dlopen = boom\n"
+    "ctypes._LoadLibrary = boom\n"
     "ctypes.CDLL = Boom; ctypes.WinDLL = Boom\n"
     "ctypes.cdll = ctypes.windll = BoomLoader()\n"
 )

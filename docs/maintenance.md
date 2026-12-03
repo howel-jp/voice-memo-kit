@@ -58,11 +58,18 @@
 
 - 何か: WhisperX を動かすたびに、pyannote の `torchcodec is not installed correctly` の UserWarning と、Lightning の checkpoint の更新のメッセージが
   stderr に出る。前からある警告で、文字起こしの結果には効いていない（#1 の C1 の 2 回で、出力は期待どおり）。SKILL.md §2 は、stderr の警告を混ぜて扱わないように書いている。
-- 再開の条件（[#3 の振り分けのコメント](https://github.com/howel-jp/voice-memo-kit/issues/3#issuecomment-6383515845) の原文）:
-  「依存の更新 (requirements.lock.txt) をするとき、または警告がエラーになって文字起こしが止まったとき」
+  - torchcodec の警告の中身は `Could not load libtorchcodec`。挙げる原因の 1 つは FFmpeg の版（torchcodec 0.7 は FFmpeg 4〜7 に対応）で、
+    #22 で確かめた PC の PATH の FFmpeg は 8.1.1 だった（原因の見込み。確かめてはいない）。キットと、同じ venv を使うスキルは、音声を読んでから
+    メモリの波形で pyannote に渡すので、torchcodec の読み込みを使わない。
+- これまでの振り分け: 元の再開の条件（[#3 の振り分けのコメント](https://github.com/howel-jp/voice-memo-kit/issues/3#issuecomment-6383515845) の原文
+  「依存の更新 (requirements.lock.txt) をするとき、または警告がエラーになって文字起こしが止まったとき」）は、#22（Python 3.13 と lock の更新。0.11.0）で来た。
+  #22 の振り分けは保留: 新しい venv でも同じ 2 つの警告が同じ数だけ出て、合成の音声の結果（キット・MTG の全文ログのスキル・切り抜きのスキル）は、
+  古い venv と 1 字も違わなかった。
+- 再開の条件（#22 で書き直した）: whisperx・pyannote.audio・torchcodec の版を上げるとき（[#23](https://github.com/howel-jp/voice-memo-kit/issues/23) が動いたときを含む）、
+  FFmpeg を 4〜7 の版にするとき、または警告がエラーになって文字起こしが止まったとき。
 - 見え方: ランチャーの stderr。
 - 見つけたら: 振り分けに戻す（上のとおり）。依存の更新をするときは、その作業で一緒に扱うかを振り分けで決める
-  （`requirements.lock.txt` は、手順の正本の許容範囲の外（依存パッケージ）に当たる）。警告がエラーになって止まったときも、振り分けに戻す。
+  （`requirements.txt` は、手順の正本の許容範囲の外（依存パッケージ）に当たる）。警告がエラーになって止まったときも、振り分けに戻す。
 
 ## 測りの道具（`tools/measure/`）
 
