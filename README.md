@@ -24,7 +24,7 @@ voice-memo-kit/                 # = プラグインルート = スキルのベ�
 ├── config.default.json         # 既定設定（パス・モデル・校閲・グローバル層）
 ├── scripts/                    # transcribe.py / engine.py / glossary.py / proofread.py
 ├── prompts/memo_proofread.md   # Claude 校閲プロンプト（レベルB）
-├── requirements.lock.txt       # venv 再現用（pip freeze 固定）
+├── requirements.txt            # venv 再現用（Python 3.13 の pip freeze 固定。GitHub の依存のグラフ・Dependabot が読む名前）
 ├── tests/                      # ユニットテストとランチャーのテスト（下の「開発」）
 ├── tools/measure/              # 測りの道具（実行時には使わない。docs/maintenance.md）
 └── docs/maintenance.md         # 保守の手引き（手動で確かめること・見張っていること・測りの道具）
@@ -59,12 +59,44 @@ Claude が `setup.ps1` の実行を案内する。手動で行う場合:
 # a) 既存の WhisperX 入り venv にリンク（ダウンロードなし）
 & "<plugin-root>\setup.ps1" -DataDir "<CLAUDE_PLUGIN_DATA>" -LinkTo "C:\path\to\existing\.venv"
 
-# b) 新規構築（Python 3.10 / NVIDIA GPU / ffmpeg 前提）
+# b) 新規構築（Python 3.13 / NVIDIA GPU / ffmpeg 前提）
 & "<plugin-root>\setup.ps1" -DataDir "<CLAUDE_PLUGIN_DATA>"
+# py ランチャーで 3.13 を選べないとき（pyenv で入れたときなど）は、python.exe を渡す
+& "<plugin-root>\setup.ps1" -DataDir "<CLAUDE_PLUGIN_DATA>" -Python "C:\path\to\python3.13\python.exe"
 ```
 
 `<CLAUDE_PLUGIN_DATA>` は `~/.claude/plugins/data/<plugin-id>/`（プラグイン更新をまたいで保持される）。
 `-DataDir` を省略するとプラグインルート直下の `.venv` を使う。環境変数 `VOICE_MEMO_PYTHON` で Python を直接指定することもできる。
+
+- Python は 3.13 だけ（0.11.0 から。#22）。`requirements.txt` は Python 3.13 で作った venv の `pip freeze` で、whisperx 3.8.5 が 3.14 未満を、
+  固定した Pillow 13・filelock 4.2 が 3.11 以上を求める。0.10.0 までは 3.10 だった（3.10 は 2026-10 にセキュリティの修正を終えた）。
+- `setup.ps1` は、何かを作る前に Python の版を確かめ、3.13 でなければ止まる（何も作らない）。py ランチャーは、求めた版が無いと
+  別の版を返すことがある（3.13 を求めて 3.11 が返った PC がある）。そのときも止まるので、`-Python` で 3.13 の python.exe を渡す。
+- `setup.ps1` は、venv が既にあれば作らない。既にある venv・`-LinkTo` でつないだ venv が 3.13 でなければ、WARNING を出してそのまま使う。
+  キットの版を上げても、今の venv の中身は変わらない。
+
+### venv を作り直す（Python 3.10 の venv から上げるとき）
+
+0.10.0 までに作った venv（Python 3.10）は、そのままでも動くが、脆弱性の知らせのある古い部品（certifi・Pillow・nltk ほか）を持つ。
+次の手で作り直す。今の venv は消さずに退かすので、新しい venv で困ったら戻せる（取り直しは要らない）。
+
+```powershell
+# 1. 今の venv を退かす（消さない）
+Rename-Item "<CLAUDE_PLUGIN_DATA>\.venv" ".venv-py310"
+# 2. 作る（約 7GB。pip のキャッシュにあるものはキャッシュから）。setup OK と cuda available: True が出れば成功
+& "<plugin-root>\setup.ps1" -DataDir "<CLAUDE_PLUGIN_DATA>" -Python "C:\path\to\python3.13\python.exe"
+# 3. /voice-memo を 1 回走らせる（同じ venv を使うほかのスキルがあれば、それも）
+
+# 戻すとき: 新しい venv を退かし、古い venv の名前を戻す
+Rename-Item "<CLAUDE_PLUGIN_DATA>\.venv" ".venv-py313-failed"
+Rename-Item "<CLAUDE_PLUGIN_DATA>\.venv-py310" ".venv"
+```
+
+- 2 が `pip install failed` などで途中で止まると、できかけの `.venv` が残る。そのまま `setup.ps1` をやり直しても、venv があるとみなして入れ直さない。
+  できかけの `.venv` を退かして（例: `.venv-broken`）から 2 をやり直す。
+- `-LinkTo` でほかの venv につないでいる（`.venv` がジャンクション）ときは、1 で退かすのはつなぎだけで、つないだ先の venv は変わらない。
+  つないだ先を使い続けるなら、その venv を Python 3.13 で作り直す。`VOICE_MEMO_PYTHON` で指している venv も同じ。
+- 古い venv（`.venv-py310`、約 7GB）は、新しい venv でふだんのメモ（同じ venv を使うほかのスキルがあれば、それも）を起こして困らなければ、2 週間ほどたってから消す。
 
 ## 置き場（2 層構造）
 

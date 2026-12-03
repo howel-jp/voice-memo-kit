@@ -108,11 +108,13 @@ voice_memos の中身はローカル限定（git 管理外が原則）なので�
 # a) 既に WhisperX 入りの venv があるなら、それにリンクする（ダウンロードなし）
 & "${CLAUDE_PLUGIN_ROOT}\setup.ps1" -DataDir "${CLAUDE_PLUGIN_DATA}" -LinkTo "<既存 venv のパス>"
 
-# b) 新規構築（Python 3.10・NVIDIA GPU・ffmpeg が前提。約 7GB をダウンロード）
+# b) 新規構築（Python 3.13・NVIDIA GPU・ffmpeg が前提。約 7GB をダウンロード）
 & "${CLAUDE_PLUGIN_ROOT}\setup.ps1" -DataDir "${CLAUDE_PLUGIN_DATA}"
 ```
 
 `setup OK` が出たら §2 の実行に戻る。
+`setup.ps1` が「`… is not Python 3.13`」で止まったら（何も作っていない）、Python 3.13 の `python.exe` のパスをユーザーに聞き、`-Python "<そのパス>"` を足して b) をやり直す。
+`setup.ps1` が「`WARNING: this venv is Python …`」を出したら、その venv は古い（0.10.0 までの Python 3.10 など）。ユーザーに 1 行で伝え、README の「venv を作り直す」を案内する（作り直すかはユーザーが決める）。
 
 ## 3. 生成された transcript を読む
 
