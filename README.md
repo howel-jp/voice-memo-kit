@@ -92,6 +92,8 @@ Rename-Item "<CLAUDE_PLUGIN_DATA>\.venv" ".venv-py313-failed"
 Rename-Item "<CLAUDE_PLUGIN_DATA>\.venv-py310" ".venv"
 ```
 
+- 2 が `pip install failed` などで途中で止まると、できかけの `.venv` が残る。そのまま `setup.ps1` をやり直しても、venv があるとみなして入れ直さない。
+  できかけの `.venv` を退かして（例: `.venv-broken`）から 2 をやり直す。
 - `-LinkTo` でほかの venv につないでいる（`.venv` がジャンクション）ときは、1 で退かすのはつなぎだけで、つないだ先の venv は変わらない。
   つないだ先を使い続けるなら、その venv を Python 3.13 で作り直す。`VOICE_MEMO_PYTHON` で指している venv も同じ。
 - 古い venv（`.venv-py310`、約 7GB）は、新しい venv でふだんのメモ（同じ venv を使うほかのスキルがあれば、それも）を起こして困らなければ、2 週間ほどたってから消す。
