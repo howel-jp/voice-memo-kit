@@ -88,7 +88,7 @@ README の目安の数を出した道具。実行時（`/voice-memo`）には使
 
 測り直すときの前提:
 - 合成の文・合成の辞書・合成の音声だけを使う。`real`・`transcript_stats.py` で手元の辞書・transcript を数えるときも、出すのは数だけ。
-- 道具には作業ツリーを渡さず、`git archive <commit> | tar -x -C <空のディレクトリ>` の写しで走らせる（測ったコードとコミットが一致する）。cwd は `CLAUDE.md` の無い場所。
+- 道具には作業ツリーを渡さず、コミットの写しで走らせる（測ったコードとコミットが一致する）。写しは `git archive --format=tar -o <一時>\k.tar <commit>` の後に `tar -x -f <一時>\k.tar -C <空のディレクトリ>` で作る（パイプを使わない形。Windows PowerShell 5.1 では、`git archive` から `tar` へのパイプが tar の流れを壊す）。cwd は `CLAUDE.md` の無い場所。
 - トークナイザ・faster-whisper・WhisperX を使うコマンドには、`HF_HUB_OFFLINE=1` と `PYANNOTE_METRICS_ENABLED=false` を付ける（ダウンロードしない。pyannote の利用の数を送らない。#6）。
 - Claude CLI を呼ぶのは `--call-claude` を付けたときだけ（定額の枠を使う）。呼んだ回数を記録する。
 - 結果には、測った日・コミット・CLI の版・モデルを添える。README の目安（利用者に見える値）を変えるときは、条件を変えて測り直してから（別の run・別の日・利用者と同じ起動）。
@@ -204,8 +204,9 @@ Get-Process python -ErrorAction SilentlyContinue | Where-Object { $_.Path -like 
 
 どれも合成の材料だけを使う。トークナイザ・WhisperX・pyannote を使うコマンドには `HF_HUB_OFFLINE=1` と `PYANNOTE_METRICS_ENABLED=false` を付ける（上の「測りの道具」の前提と同じ）。出力は一時のフォルダに書く。
 上げる前の venv で走らせた出力を基準にし、上げた後（PR の前の重ね、merge の後の venv）の出力と突き合わせる。
-どの回も（基準・重ね・merge の後）、`PYTHONPATH` は空か重ねのフォルダだけにして走らせる（利用者の環境に別の値があっても、その回の間は外す。混ざると、回ごとに読む部品がそろわない）。
-`<K>` は試すコミットの写し（`git archive <commit> | tar -x -C <空のフォルダ>`。作業ツリーは渡さない）。
+どの回も（基準・重ね・merge の後）、`PYTHONPATH` は空か重ねのフォルダだけにして走らせ、もとの値は混ぜない（混ざると、回ごとに読む部品がそろわない）。
+シェルを呼ぶたびに環境が戻る走らせ方もあるので、各シェルの頭で `Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue`（重ねの回はその後に `<O>` を代入）とし、`[string]::IsNullOrEmpty($env:PYTHONPATH)` で真偽だけを確かめる（値は記録に出さない）。
+`<K>` は試すコミットの写し（作り方は上の「測り直すときの前提」）。PR の前は PR の head、merge の後は merge の commit の写し。merge の後のキットの 2 つの段（下の 4 の 4）だけは、入った版のフォルダ（プラグインの更新で入ったもの）を `<K>` にする。
 
 1. tests は `<K>` で走らせる: `<PY> -B -m unittest discover -s tests`（venv の python で走らせる。重ねの回は `PYTHONPATH` を置いたまま。PATH の `python` は venv と別のことがある）と `powershell -NoProfile -File tests\test_launcher.ps1`。
 2. 上げた部品を直に動かす確かめ。何を呼ぶかは、回の計画に部品ごとに書く
@@ -214,7 +215,7 @@ Get-Process python -ErrorAction SilentlyContinue | Where-Object { $_.Path -like 
    声を低くする段は #22 の作り方が残っておらず、#28 で決めた:
 
    ```powershell
-   # <K> は試すコミットの写し、<A> は空の一時のフォルダ (どちらも絶対パス)
+   # <A> は空の一時のフォルダ (<K> と同じく絶対パス)
    foreach ($s in 11, 12, 13, 14) {
        & <PY> -I <K>\tools\measure\synth.py tts --chars 110 --seed $s --out <A>\t$s.txt
        powershell -NoProfile -File <K>\tools\measure\make_tts.ps1 -TextFile <A>\t$s.txt -OutFile <A>\r$s.wav
@@ -239,7 +240,6 @@ Get-Process python -ErrorAction SilentlyContinue | Where-Object { $_.Path -like 
    | meeting-transcript | `media`（`conv.mp4`、2 話者。出力は一時のフォルダ） | 書きかけの全文ログ |
    | clip-shorts | `transcribe` と `diarize`（`conv.mp4`。出力は一時のフォルダ） | 書いたファイル（文字起こし・字幕・話者分離） |
 
-   - キットの 2 つの段の `<K>` は、PR の前は試すコミットの写し、merge の後は入った版のフォルダ（プラグインの更新で入ったもの）にする。merge の後は、入った版のランチャーで走らせる。
    - meeting-transcript と clip-shorts の段には、辞書を読ませない引数・空の一時のプロジェクト・一時の出力先を付け、作業フォルダも空の一時のフォルダにする（引数の名は各スキルの手順書）。付けないと、利用者の辞書とプロジェクトの設定を読み、回ごとに入力がそろわない。
    - 段ごとに、終わりの値・秒・stderr の警告の数・Traceback の数も書く。警告は、上の「見張っていること」の venv の警告と照らす。
    - meeting-transcript の `media` は、起こしのキャッシュを利用者のホームに書く（出力の `media_work=` の行）。その回の試しが作った録画の ID のものだけを、中身を確かめてから消す（#22 では残した）。
