@@ -27,7 +27,7 @@ voice-memo-kit/                 # = プラグインルート = スキルのベ�
 ├── requirements.txt            # venv 再現用（Python 3.13 の pip freeze 固定。GitHub の依存のグラフ・Dependabot が読む名前）
 ├── tests/                      # ユニットテストとランチャーのテスト（下の「開発」）
 ├── tools/measure/              # 測りの道具（実行時には使わない。docs/maintenance.md）
-└── docs/maintenance.md         # 保守の手引き（手動で確かめること・見張っていること・測りの道具）
+└── docs/maintenance.md         # 保守の手引き（手動で確かめること・見張っていること・測りの道具・保守の回の型）
 ```
 
 スキルはプラグインルート直下の `SKILL.md` 1 つ（単一スキルプラグイン）なので、呼び出し名は名前空間なしの `/voice-memo`。
@@ -69,7 +69,7 @@ Claude が `setup.ps1` の実行を案内する。手動で行う場合:
 `-DataDir` を省略するとプラグインルート直下の `.venv` を使う。環境変数 `VOICE_MEMO_PYTHON` で Python を直接指定することもできる。
 
 - Python は 3.13 だけ（0.11.0 から。#22）。`requirements.txt` は Python 3.13 で作った venv の `pip freeze` で、whisperx 3.8.5 が 3.14 未満を、
-  固定した Pillow 13・filelock 4.2 が 3.11 以上を求める。0.10.0 までは 3.10 だった（3.10 は 2026-10 にセキュリティの修正を終えた）。
+  固定した Pillow 13・filelock 4.3 が 3.11 以上を求める。0.10.0 までは 3.10 だった（3.10 は 2026-10 にセキュリティの修正を終えた）。
 - `setup.ps1` は、何かを作る前に Python の版を確かめ、3.13 でなければ止まる（何も作らない）。py ランチャーは、求めた版が無いと
   別の版を返すことがある（3.13 を求めて 3.11 が返った PC がある）。そのときも止まるので、`-Python` で 3.13 の python.exe を渡す。
 - `setup.ps1` は、venv が既にあれば作らない。既にある venv・`-LinkTo` でつないだ venv が 3.13 でなければ、WARNING を出してそのまま使う。
@@ -346,7 +346,7 @@ python -m unittest discover -s tests
 powershell -NoProfile -File tests\test_launcher.ps1
 ```
 
-測りの道具（`tools/measure/`）の使い方、手動で確かめること、見張っていること（保留）は [`docs/maintenance.md`](docs/maintenance.md) にまとめてある。
+測りの道具（`tools/measure/`）の使い方、手動で確かめること、見張っていること（保留）、依存を上げて venv を変える保守の回の型は [`docs/maintenance.md`](docs/maintenance.md) にまとめてある。
 
 性能の目安（RTX 3060 Ti、large-v3 int8、273 秒の音声、2026-08-25 実測。校閲の行だけ 2026-10-24 の実測で、出どころは表の下）:
 
