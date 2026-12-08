@@ -180,7 +180,7 @@ README の目安の数と、その出どころ:
 ```powershell
 # PR の前: 重ね (<O> は空の一時のフォルダ。venv は変えない)
 & <PY> -I -m pip install --isolated --no-deps --only-binary :all: --index-url https://pypi.org/simple --require-hashes --target <O> -r <R>
-$env:PYTHONPATH = "<O>"     # 試しの間だけ。済んだら Remove-Item Env:PYTHONPATH
+$env:PYTHONPATH = "<O>"     # 試しの間だけ。重ねのフォルダだけを置く (下の 4 の頭)。済んだら Remove-Item Env:PYTHONPATH
 & <PY> -c "import importlib.metadata as m; d = m.distribution('<部品>'); print(d.version, d.locate_file(''))"   # 上げた版が <O> から来る (配布の名で引く。-I を付けると PYTHONPATH が効かない)
 & <PY> -m pip check   # -I を付けない。重ねの版で照らす (No broken requirements found.)
 
@@ -204,8 +204,10 @@ Get-Process python -ErrorAction SilentlyContinue | Where-Object { $_.Path -like 
 
 どれも合成の材料だけを使う。トークナイザ・WhisperX・pyannote を使うコマンドには `HF_HUB_OFFLINE=1` と `PYANNOTE_METRICS_ENABLED=false` を付ける（上の「測りの道具」の前提と同じ）。出力は一時のフォルダに書く。
 上げる前の venv で走らせた出力を基準にし、上げた後（PR の前の重ね、merge の後の venv）の出力と突き合わせる。
+どの回も（基準・重ね・merge の後）、`PYTHONPATH` は空か重ねのフォルダだけにして走らせる（利用者の環境に別の値があっても、その回の間は外す。混ざると、回ごとに読む部品がそろわない）。
+`<K>` は試すコミットの写し（`git archive <commit> | tar -x -C <空のフォルダ>`。作業ツリーは渡さない）。
 
-1. `<PY> -B -m unittest discover -s tests`（venv の python で走らせる。重ねの回は `PYTHONPATH` を置いたまま。PATH の `python` は venv と別のことがある）と `powershell -NoProfile -File tests\test_launcher.ps1`。
+1. tests は `<K>` で走らせる: `<PY> -B -m unittest discover -s tests`（venv の python で走らせる。重ねの回は `PYTHONPATH` を置いたまま。PATH の `python` は venv と別のことがある）と `powershell -NoProfile -File tests\test_launcher.ps1`。
 2. 上げた部品を直に動かす確かめ。何を呼ぶかは、回の計画に部品ごとに書く
    （例: filelock なら、錠を持つ間は別のプロセスが取れずに `Timeout` になり、放した後は取れる。Hugging Face の `WeakFileLock` で取って放す）。
 3. 合成の音声（約 95 秒・2 話者の wav と、黒い画面を付けた mp4）を作る。文・音声合成の wav・無音は、#22 の試しの入力と同じ bytes になった（#28 で照らした）。
@@ -237,6 +239,7 @@ Get-Process python -ErrorAction SilentlyContinue | Where-Object { $_.Path -like 
    | meeting-transcript | `media`（`conv.mp4`、2 話者。出力は一時のフォルダ） | 書きかけの全文ログ |
    | clip-shorts | `transcribe` と `diarize`（`conv.mp4`。出力は一時のフォルダ） | 書いたファイル（文字起こし・字幕・話者分離） |
 
+   - キットの 2 つの段の `<K>` は、PR の前は試すコミットの写し、merge の後は入った版のフォルダ（プラグインの更新で入ったもの）にする。merge の後は、入った版のランチャーで走らせる。
    - meeting-transcript と clip-shorts の段には、辞書を読ませない引数・空の一時のプロジェクト・一時の出力先を付け、作業フォルダも空の一時のフォルダにする（引数の名は各スキルの手順書）。付けないと、利用者の辞書とプロジェクトの設定を読み、回ごとに入力がそろわない。
    - 段ごとに、終わりの値・秒・stderr の警告の数・Traceback の数も書く。警告は、上の「見張っていること」の venv の警告と照らす。
    - meeting-transcript の `media` は、起こしのキャッシュを利用者のホームに書く（出力の `media_work=` の行）。その回の試しが作った録画の ID のものだけを、中身を確かめてから消す（#22 では残した）。
