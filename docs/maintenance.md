@@ -136,7 +136,7 @@ README の目安の数と、その出どころ:
 
 | | 読むもの | 読み方 |
 |---|---|---|
-| a | Dependabot の open の知らせ | `gh api repos/howel-jp/voice-memo-kit/dependabot/alerts -X GET -f state=open`。部品ごと・深刻度ごとの数 |
+| a | Dependabot の open の知らせ | `gh api repos/howel-jp/voice-memo-kit/dependabot/alerts -X GET -f state=open -f per_page=100 --paginate`（既定は 1 ページ 30 件）。部品ごと・深刻度ごとの数 |
 | b | GitHub の勧告を、lock の全部品に直に照らす | 下の「勧告の照らし方」。a より多ければ b で決める（Dependabot の知らせは遅れて、一部だけ出ることがある。2026-12-08 に、filelock 4.2.12 に当たる審査済みの勧告 30 件に対し、知らせは 5 件だった。#28） |
 | c | 依存のグラフが lock を読んでいるか | GraphQL の `dependencyGraphManifests` に `requirements.txt` が出るか（#22 のときは repo の設定で切られていた） |
 | d | 見張り | label `watch` の開いた Issue と、この文書の「見張っていること」の、再開の条件。whisperx の縛り（#23）は、PyPI の JSON の API（`https://pypi.org/pypi/whisperx/json`、版ごとは `https://pypi.org/pypi/whisperx/<版>/json`）の `requires_dist`・`requires_python` を、正式の版（PyPI の先行版でない版）で読む。先行版は材料として書くだけ |
@@ -153,7 +153,10 @@ README の目安の数と、その出どころ:
 ### 2. 上げる範囲を決める
 
 - 上げる: 知らせのある部品で、縛り（whisperx などの `requires_dist`、Python の版）の中に直った版があるもの。
-  版は依存の信頼の基準の選び方（公開から 7 日以上。脆弱性の修正の版は除く）で、直った版のうち同じ minor の新しいもの。足すのは、上げた部品が求めるもの（`pip check` が言うもの）だけ。
+  版は、今当たっている勧告が全部直る版のうち、最初に直った版と同じ minor の中で、依存の信頼の基準の版の選び方の日数（公開からの日数）を満たす最も新しい版。
+  それより新しく日数の足りない版は、この環境（Windows・キットとほかのスキルが使う機能）に当たる脆弱性の修正を含むときだけ選ぶ（基準の「脆弱性の修正は除く」は、このときに使う）
+  （例: #28 では 4.3.0 で直り、日数を満たす最も新しい 4.3.2 を選んだ。4.3.3 は日数が足りず、足された修正は Unix だけだった）。
+  足すのは、上げた部品が求めるもの（`pip check` が言うもの）だけ。
 - 上げない: 知らせの無い部品（上げた部品が求めるときと、持ち主が決めたときを除く）。理由の言えない差分を増やさない（#22 の方針 2）。
 - 縛りで上げられない: 見張りの Issue に、部品・件数・深刻度・直った版を 1 行足す。修正の無い critical があれば、依存の信頼の基準の赤信号として持ち主に上げる。
 - minor・major の上げ: 配布元の changelog・release notes の、破る変更と取り除きを読み、計画に書く。
@@ -176,14 +179,15 @@ README の目安の数と、その出どころ:
 
 ```powershell
 # PR の前: 重ね (<O> は空の一時のフォルダ。venv は変えない)
-& <PY> -I -m pip install --no-deps --only-binary :all: --index-url https://pypi.org/simple --require-hashes --target <O> -r <R>
+& <PY> -I -m pip install --isolated --no-deps --only-binary :all: --index-url https://pypi.org/simple --require-hashes --target <O> -r <R>
 $env:PYTHONPATH = "<O>"     # 試しの間だけ。済んだら Remove-Item Env:PYTHONPATH
-& <PY> -c "import <部品>; print(<部品>.__version__, <部品>.__file__)"   # 上げた版が <O> の下から来る (-I を付けると PYTHONPATH が効かない)
+& <PY> -c "import importlib.metadata as m; d = m.distribution('<部品>'); print(d.version, d.locate_file(''))"   # 上げた版が <O> から来る (配布の名で引く。-I を付けると PYTHONPATH が効かない)
+& <PY> -m pip check   # -I を付けない。重ねの版で照らす (No broken requirements found.)
 
 # merge の後: 入れ替え
 Get-Process python -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "<データ>\.venv\*" }   # 何も出ない (venv を使うプロセスが無い)
 & <PY> -I -m pip freeze | Out-File -Encoding utf8 <一時>\freeze-before.txt   # 前の lock の部品の行と同じこと
-& <PY> -I -m pip install --no-deps --only-binary :all: --index-url https://pypi.org/simple --require-hashes -r <R>
+& <PY> -I -m pip install --isolated --no-deps --only-binary :all: --index-url https://pypi.org/simple --require-hashes -r <R>
 & <PY> -I -m pip check      # No broken requirements found.
 & <PY> -I -m pip freeze     # 入った版の requirements.txt の部品の行と同じ
 
@@ -192,13 +196,16 @@ Get-Process python -ErrorAction SilentlyContinue | Where-Object { $_.Path -like 
 
 - キット・meeting-transcript・clip-shorts のランチャーは、python に `-I`・`-E` を付けないので、子の python にも重ねが効く（#28 で確かめた）。
 - PyPI の外（PyTorch の index）から来る部品は、小さな上げにしない（lock の `--extra-index-url` の写しから入ることがある。#25）。
+- 上げた部品が新しい部品を求めるとき（上の 2 の「足すもの」）は、その行も `<R>` に足す。
+- コンパイルした拡張を持ち、核の組が中で使う部品（numpy など）は、`pip check` では ABI のずれが見えない。小さな上げに入れるなら、下の 4 の 5 つの段で見る。
+- `--isolated` は、利用者の pip の設定と `PIP_*` の環境変数（`-I` では消えない）が index を足す道を閉じる。
 
 ### 4. 試す
 
 どれも合成の材料だけを使う。トークナイザ・WhisperX・pyannote を使うコマンドには `HF_HUB_OFFLINE=1` と `PYANNOTE_METRICS_ENABLED=false` を付ける（上の「測りの道具」の前提と同じ）。出力は一時のフォルダに書く。
 上げる前の venv で走らせた出力を基準にし、上げた後（PR の前の重ね、merge の後の venv）の出力と突き合わせる。
 
-1. `python -B -m unittest discover -s tests` と `powershell -NoProfile -File tests\test_launcher.ps1`。
+1. `<PY> -B -m unittest discover -s tests`（venv の python で走らせる。重ねの回は `PYTHONPATH` を置いたまま。PATH の `python` は venv と別のことがある）と `powershell -NoProfile -File tests\test_launcher.ps1`。
 2. 上げた部品を直に動かす確かめ。何を呼ぶかは、回の計画に部品ごとに書く
    （例: filelock なら、錠を持つ間は別のプロセスが取れずに `Timeout` になり、放した後は取れる。Hugging Face の `WeakFileLock` で取って放す）。
 3. 合成の音声（約 95 秒・2 話者の wav と、黒い画面を付けた mp4）を作る。文・音声合成の wav・無音は、#22 の試しの入力と同じ bytes になった（#28 で照らした）。
@@ -207,7 +214,7 @@ Get-Process python -ErrorAction SilentlyContinue | Where-Object { $_.Path -like 
    ```powershell
    # <K> は試すコミットの写し、<A> は空の一時のフォルダ (どちらも絶対パス)
    foreach ($s in 11, 12, 13, 14) {
-       python -I <K>\tools\measure\synth.py tts --chars 110 --seed $s --out <A>\t$s.txt
+       & <PY> -I <K>\tools\measure\synth.py tts --chars 110 --seed $s --out <A>\t$s.txt
        powershell -NoProfile -File <K>\tools\measure\make_tts.ps1 -TextFile <A>\t$s.txt -OutFile <A>\r$s.wav
    }
    foreach ($s in 12, 14) {   # 2 人目: 声を低くする (長さは変えない)
@@ -219,6 +226,8 @@ Get-Process python -ErrorAction SilentlyContinue | Where-Object { $_.Path -like 
    ffmpeg -v error -y -f lavfi -i color=c=black:s=320x240:r=10 -i <A>\conv.wav -shortest -c:v libx264 -pix_fmt yuv420p -c:a aac <A>\conv.mp4
    ```
 
+   mp4 は、作るたびに映像のフレームの数が変わり、bytes ではそろわない（音声は同じ）。回の中では、1 つの mp4 を基準と上げた後で使い回す。
+
 4. 5 つの段を、基準と上げた後で同じに走らせる:
 
    | 段 | 走らせ方 | 突き合わせるもの |
@@ -228,6 +237,7 @@ Get-Process python -ErrorAction SilentlyContinue | Where-Object { $_.Path -like 
    | meeting-transcript | `media`（`conv.mp4`、2 話者。出力は一時のフォルダ） | 書きかけの全文ログ |
    | clip-shorts | `transcribe` と `diarize`（`conv.mp4`。出力は一時のフォルダ） | 書いたファイル（文字起こし・字幕・話者分離） |
 
+   - meeting-transcript と clip-shorts の段には、辞書を読ませない引数・空の一時のプロジェクト・一時の出力先を付け、作業フォルダも空の一時のフォルダにする（引数の名は各スキルの手順書）。付けないと、利用者の辞書とプロジェクトの設定を読み、回ごとに入力がそろわない。
    - 段ごとに、終わりの値・秒・stderr の警告の数・Traceback の数も書く。警告は、上の「見張っていること」の venv の警告と照らす。
    - meeting-transcript の `media` は、起こしのキャッシュを利用者のホームに書く（出力の `media_work=` の行）。その回の試しが作った録画の ID のものだけを、中身を確かめてから消す（#22 では残した）。
 5. Claude CLI（校閲・話題）は、既定で呼ばない（0 回）。校閲の道（子プロセス・Python の版）に触れる回だけ、合成の文で校閲を 1 回走らせ、呼んだ回数を書く。
@@ -239,6 +249,7 @@ Get-Process python -ErrorAction SilentlyContinue | Where-Object { $_.Path -like 
 - merge の後: 今の版を控え（`claude plugin list`）、`claude plugin marketplace update howel-jp` → `claude plugin update voice-memo@howel-jp`。
   入った版のフォルダのファイルを、merge の commit の `git ls-tree -r` の全ファイルと bytes で照らす（#22 では 35 / 35）。
 - プラグインの更新は venv を変えない（`setup.ps1` は venv があれば作らない）。venv の手（上の 3）は更新の後に行い、入った版の `requirements.txt` と照らす。
+- ほかの利用者の venv も、プラグインの更新では変わらない。上げを利用者に知らせるか（どこに、どう書くか）は、回の計画で決める。
 - 知らせ: Dependabot の知らせが fixed になったか。入った lock を、上の 1 の b の手で照らし直した数。
 
 ### 6. 記録する
