@@ -27,7 +27,7 @@ voice-memo-kit/                 # = プラグインルート = スキルのベ�
 ├── requirements.txt            # venv 再現用（Python 3.13 の pip freeze 固定。GitHub の依存のグラフ・Dependabot が読む名前）
 ├── tests/                      # ユニットテストとランチャーのテスト（下の「開発」）
 ├── tools/measure/              # 測りの道具（実行時には使わない。docs/maintenance.md）
-└── docs/maintenance.md         # 保守の手引き（手動で確かめること・見張っていること・測りの道具）
+└── docs/maintenance.md         # 保守の手引き（手動で確かめること・見張っていること・測りの道具・保守の回の型）
 ```
 
 スキルはプラグインルート直下の `SKILL.md` 1 つ（単一スキルプラグイン）なので、呼び出し名は名前空間なしの `/voice-memo`。
@@ -346,7 +346,7 @@ python -m unittest discover -s tests
 powershell -NoProfile -File tests\test_launcher.ps1
 ```
 
-測りの道具（`tools/measure/`）の使い方、手動で確かめること、見張っていること（保留）は [`docs/maintenance.md`](docs/maintenance.md) にまとめてある。
+測りの道具（`tools/measure/`）の使い方、手動で確かめること、見張っていること（保留）、依存を上げて venv を変える保守の回の型は [`docs/maintenance.md`](docs/maintenance.md) にまとめてある。
 
 性能の目安（RTX 3060 Ti、large-v3 int8、273 秒の音声、2026-08-25 実測。校閲の行だけ 2026-10-24 の実測で、出どころは表の下）:
 
