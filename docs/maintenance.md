@@ -88,7 +88,7 @@ README の目安の数を出した道具。実行時（`/voice-memo`）には使
 
 測り直すときの前提:
 - 合成の文・合成の辞書・合成の音声だけを使う。`real`・`transcript_stats.py` で手元の辞書・transcript を数えるときも、出すのは数だけ。
-- 道具には作業ツリーを渡さず、`git archive <commit> | tar -x -C <空のディレクトリ>` の写しで走らせる（測ったコードとコミットが一致する）。cwd は `CLAUDE.md` の無い場所。
+- 道具には作業ツリーを渡さず、コミットの写しで走らせる（測ったコードとコミットが一致する）。写しは `git archive --format=tar -o <一時>\k.tar <commit>` の後に `tar -x -f <一時>\k.tar -C <空のディレクトリ>` で作る（パイプを使わない形。Windows PowerShell 5.1 では、`git archive` から `tar` へのパイプが tar の流れを壊す）。cwd は `CLAUDE.md` の無い場所。
 - トークナイザ・faster-whisper・WhisperX を使うコマンドには、`HF_HUB_OFFLINE=1` と `PYANNOTE_METRICS_ENABLED=false` を付ける（ダウンロードしない。pyannote の利用の数を送らない。#6）。
 - Claude CLI を呼ぶのは `--call-claude` を付けたときだけ（定額の枠を使う）。呼んだ回数を記録する。
 - 結果には、測った日・コミット・CLI の版・モデルを添える。README の目安（利用者に見える値）を変えるときは、条件を変えて測り直してから（別の run・別の日・利用者と同じ起動）。
@@ -180,7 +180,7 @@ README の目安の数と、その出どころ:
 ```powershell
 # PR の前: 重ね (<O> は空の一時のフォルダ。venv は変えない)
 & <PY> -I -m pip install --isolated --no-deps --only-binary :all: --index-url https://pypi.org/simple --require-hashes --target <O> -r <R>
-$env:PYTHONPATH = "<O>"     # 試しの間だけ。済んだら Remove-Item Env:PYTHONPATH
+$env:PYTHONPATH = "<O>"     # 試しの間だけ。重ねのフォルダだけを置く (下の 4 の頭)。済んだら Remove-Item Env:PYTHONPATH
 & <PY> -c "import importlib.metadata as m; d = m.distribution('<部品>'); print(d.version, d.locate_file(''))"   # 上げた版が <O> から来る (配布の名で引く。-I を付けると PYTHONPATH が効かない)
 & <PY> -m pip check   # -I を付けない。重ねの版で照らす (No broken requirements found.)
 
@@ -204,15 +204,18 @@ Get-Process python -ErrorAction SilentlyContinue | Where-Object { $_.Path -like 
 
 どれも合成の材料だけを使う。トークナイザ・WhisperX・pyannote を使うコマンドには `HF_HUB_OFFLINE=1` と `PYANNOTE_METRICS_ENABLED=false` を付ける（上の「測りの道具」の前提と同じ）。出力は一時のフォルダに書く。
 上げる前の venv で走らせた出力を基準にし、上げた後（PR の前の重ね、merge の後の venv）の出力と突き合わせる。
+どの回も（基準・重ね・merge の後）、`PYTHONPATH` は空か重ねのフォルダだけにして走らせ、もとの値は混ぜない（混ざると、回ごとに読む部品がそろわない）。
+シェルを呼ぶたびに環境が戻る走らせ方もあるので、各シェルの頭で `Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue`（重ねの回はその後に `<O>` を代入）とし、`[string]::IsNullOrEmpty($env:PYTHONPATH)` で真偽だけを確かめる（値は記録に出さない）。
+`<K>` は試すコミットの写し（作り方は上の「測り直すときの前提」）。PR の前は PR の head、merge の後は merge の commit の写し。merge の後のキットの 2 つの段（下の 4 の 4）だけは、入った版のフォルダ（プラグインの更新で入ったもの）を `<K>` にする。
 
-1. `<PY> -B -m unittest discover -s tests`（venv の python で走らせる。重ねの回は `PYTHONPATH` を置いたまま。PATH の `python` は venv と別のことがある）と `powershell -NoProfile -File tests\test_launcher.ps1`。
+1. tests は `<K>` で走らせる: `<PY> -B -m unittest discover -s tests`（venv の python で走らせる。重ねの回は `PYTHONPATH` を置いたまま。PATH の `python` は venv と別のことがある）と `powershell -NoProfile -File tests\test_launcher.ps1`。
 2. 上げた部品を直に動かす確かめ。何を呼ぶかは、回の計画に部品ごとに書く
    （例: filelock なら、錠を持つ間は別のプロセスが取れずに `Timeout` になり、放した後は取れる。Hugging Face の `WeakFileLock` で取って放す）。
 3. 合成の音声（約 95 秒・2 話者の wav と、黒い画面を付けた mp4）を作る。文・音声合成の wav・無音は、#22 の試しの入力と同じ bytes になった（#28 で照らした）。
    声を低くする段は #22 の作り方が残っておらず、#28 で決めた:
 
    ```powershell
-   # <K> は試すコミットの写し、<A> は空の一時のフォルダ (どちらも絶対パス)
+   # <A> は空の一時のフォルダ (<K> と同じく絶対パス)
    foreach ($s in 11, 12, 13, 14) {
        & <PY> -I <K>\tools\measure\synth.py tts --chars 110 --seed $s --out <A>\t$s.txt
        powershell -NoProfile -File <K>\tools\measure\make_tts.ps1 -TextFile <A>\t$s.txt -OutFile <A>\r$s.wav
